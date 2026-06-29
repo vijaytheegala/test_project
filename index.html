@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Q&A Search</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f4f9;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .search-container {
+            display: flex;
+            align-items: center;
+            width: 100%;
+            max-width: 600px;
+            margin-bottom: 20px;
+            position: sticky;
+            top: 20px;
+            background: white;
+            padding: 10px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            z-index: 10;
+        }
+        #searchInput {
+            flex-grow: 1;
+            padding: 12px;
+            font-size: 16px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+        #searchInput:focus {
+            border-color: #4285f4;
+        }
+        #micBtn {
+            background: none;
+            border: none;
+            font-size: 24px;
+            cursor: pointer;
+            margin-left: 10px;
+            padding: 10px;
+            border-radius: 50%;
+            transition: background-color 0.3s, color 0.3s;
+        }
+        #micBtn:hover {
+            background-color: #f0f0f0;
+        }
+        #micBtn.listening {
+            color: white;
+            background-color: #ea4335;
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+        .results {
+            width: 100%;
+            max-width: 600px;
+        }
+        .card {
+            background: white;
+            padding: 20px;
+            margin-bottom: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            transition: transform 0.2s;
+        }
+        .card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+        }
+        .question {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: #1a73e8;
+        }
+        .answer {
+            font-size: 15px;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            color: #444;
+        }
+        .highlight {
+            background-color: #ffe066;
+            font-weight: bold;
+        }
+
+        /* Responsive adjustments for mobile and tablets */
+        @media (max-width: 600px) {
+            body {
+                padding: 10px;
+            }
+            .search-container {
+                padding: 8px;
+            }
+            .card {
+                padding: 15px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="search-container">
+        <input type="text" id="searchInput" placeholder="Search questions or keywords (e.g. 'grey area')...">
+        <button id="micBtn" title="Click to speak">🎤</button>
+    </div>
+    
+    <div class="results" id="results"></div>
+
+    <script>
+        const qaData = [
+            {
+                q: "Q2. Why Google?",
+                a: "Recruiters ask this almost always.\nBad answer: Google is my dream company. (Too generic.)\nGood answer: What attracts me most to Google is the scale, complexity, and impact of the problems being solved. I’m especially interested in Trust & Safety because even small improvements in detection or policy enforcement can positively affect millions of users. That kind of impact is something I find very meaningful. I also admire Google’s strong culture around analytical thinking, user-first decision-making, and solving complex problems responsibly. Those values align closely with how I approach my work today."
+            },
+            {
+                q: "Q3. Why leave Amazon?",
+                a: "Never speak negatively.\nI’ve learned a lot at Amazon, especially around ownership, working under ambiguity, and making data-driven decisions in high-pressure environments. At this stage of my career, I’m looking for opportunities where I can solve larger-scale analytical challenges with broader impact. I see Google as a place where I can grow both technically and strategically while contributing to meaningful user safety problems."
+            },
+            {
+                q: "Q4. Why Trust & Safety?",
+                a: "What draws me to Trust & Safety is the combination of analytical problem-solving and real-world impact. I enjoy investigating patterns, identifying abuse signals, and solving problems where the answer isn’t immediately obvious. At the same time, the work directly protects users and improves trust in the platform. That combination of technical analysis and meaningful impact is what makes this domain exciting for me."
+            },
+            {
+                q: "Q5. Tell me about a time you worked with ambiguity",
+                a: "This is VERY Google. Answer structure: STAR.\nIn one of my projects at Amazon, we noticed a sudden increase in suspicious activity for a specific workflow, but initially there was no clear reason behind it. The challenge was that we had incomplete data and multiple possible explanations—policy changes, user behavior shifts, or detection gaps. I started by breaking the problem into smaller parts and analyzing historical trends, user behavior signals, and anomaly patterns. I also collaborated with stakeholders to gather missing context. After deeper analysis, I identified that a specific behavioral pattern was bypassing existing detection logic. Based on that, we improved our detection criteria and reduced false negatives significantly. That experience taught me how to stay calm under ambiguity, structure problems logically, and make progress even without perfect information."
+            },
+            {
+                q: "Q6. Tell me about a conflict with teammate",
+                a: "I had a situation where a teammate and I had different views on how to prioritize a high-risk issue. My teammate wanted to focus on clearing volume quickly, while I felt we needed deeper investigation because of potential risk. Instead of pushing my opinion directly, I focused on data and explained the possible downstream impact if we optimized only for speed. After discussing the evidence, we aligned on a balanced approach where we prioritized high-risk cases for deeper review while maintaining operational efficiency. That experience reinforced for me that healthy disagreements can lead to better decisions when discussions remain respectful and data-driven."
+            },
+            {
+                q: "Q7. Tell me about a failure / mistake",
+                a: "Google loves honesty.\nEarlier in my career, I spent too much time trying to perfect an analysis before sharing progress with stakeholders. Because of that, communication was delayed, and stakeholders had limited visibility into potential risks early on. I realized that waiting for perfect analysis can slow decision-making. Since then, I’ve changed my approach. I communicate early findings with clear assumptions and continue refining the analysis iteratively. That improved both collaboration and speed of decision-making."
+            },
+            {
+                q: "Q8. How do you balance speed vs accuracy?",
+                a: "This is extremely important for YouTube T&S.\nI don’t see speed and accuracy as opposing goals; the right balance depends on risk. For low-risk tasks, optimizing for speed is reasonable. But for high-risk Trust & Safety decisions—where mistakes can harm users or platform trust—I prioritize accuracy. My approach is to assess risk first, then decide the appropriate review depth. That helps maintain efficiency without compromising safety."
+            },
+            {
+                q: "Q9. How do you investigate anomalies?",
+                a: "I usually follow a structured approach. First, I validate whether the anomaly is real and not due to data issues. Second, I compare historical baselines to understand deviation. Third, I segment data across dimensions such as geography, traffic source, user behavior, or time. Finally, I identify possible root causes and validate them with additional evidence before making recommendations. This approach helps avoid jumping to conclusions."
+            },
+            {
+                q: "Q10. How do you detect abuse patterns?",
+                a: "I look for both quantitative and behavioral signals. Quantitatively, I analyze unusual spikes, repeated patterns, anomaly scores, and suspicious metric shifts. Behaviorally, I focus on recency, frequency, intent signals, and repeated interaction patterns that may indicate abuse. The key is not relying on a single signal but combining multiple weak signals to identify stronger abuse indicators."
+            },
+            {
+                q: "Q11. Tell me about a time you took ownership beyond your role",
+                a: "Google LOVES ownership.\nAt Amazon, there was a situation where a recurring risk pattern was impacting workflow efficiency, but it wasn’t officially assigned to me. Even though it was outside my immediate responsibilities, I felt it was worth investigating because the issue kept resurfacing. I analyzed historical data, identified recurring behavioral signals, and created a structured analysis showing the probable root cause. I then shared my findings with stakeholders along with potential recommendations. That analysis helped improve detection logic and reduced repeated escalations. For me, ownership means not limiting myself strictly to assigned tasks when I see an opportunity to create impact."
+            },
+            {
+                q: "Q12. Tell me about a time you influenced without authority",
+                a: "Very Google. They call this emergent leadership.\nIn one project, I noticed that different stakeholders had different assumptions about a rising risk trend, and this was slowing decision-making. I didn’t have formal authority over the teams involved, so instead of pushing opinions, I focused on building alignment through data. I prepared a clear analysis showing trend movement, possible root causes, and potential business impact. Once everyone had the same visibility, discussions became more objective and the teams aligned on next steps. That taught me that influence often comes from clarity and trust rather than authority."
+            },
+            {
+                q: "Q13. Tell me about a difficult investigation",
+                a: "One difficult investigation involved suspicious activity where the initial signals were weak and not obviously malicious. At first, the activity looked normal when viewed in isolation, but something about the behavioral pattern felt unusual. I went deeper into historical trends, interaction frequency, timing patterns, and related signals across multiple datasets. After connecting those signals, I found coordinated behavior designed to bypass existing detection mechanisms. The challenge was distinguishing genuine behavior from malicious behavior without increasing false positives. After validating findings, I escalated recommendations for detection improvements, which helped strengthen abuse detection. That case reinforced the importance of deep investigation and pattern recognition."
+            },
+            {
+                q: "Q14. How do you handle pressure?",
+                a: "Important because T&S teams handle queues, incidents, escalations.\nI handle pressure by focusing on structure and prioritization. When multiple urgent issues come in, I avoid reacting emotionally and instead assess impact, urgency, and risk. I break work into immediate actions, short-term priorities, and follow-up tasks. That helps me stay calm and maintain decision quality even under pressure. I’ve found that pressure becomes manageable when priorities are clear and communication remains proactive."
+            },
+            {
+                q: "Q15. What is your biggest strength?",
+                a: "I would say my biggest strength is analytical investigation. I’m naturally good at identifying patterns that aren’t immediately obvious and connecting multiple signals to understand root causes. This helps me a lot in Trust & Safety work, where important issues are often hidden inside large amounts of data. I also combine analytical thinking with strong ownership, so once I identify a problem, I stay engaged until it’s resolved."
+            },
+            {
+                q: "Q16. What is your weakness?",
+                a: "One area I’ve actively worked on is avoiding over-analysis. Earlier in my career, I sometimes spent too much time trying to make an analysis perfect before sharing it. I later realized that in fast-moving environments, early communication is often more valuable than perfect completeness. So I’ve improved by sharing structured early insights with clear assumptions, then refining as more data becomes available. That has made me much more effective."
+            },
+            {
+                q: "Q17. Why should Google hire you?",
+                a: "I believe I bring a strong combination of domain experience, analytical problem-solving, and genuine motivation for Trust & Safety. My current experience at Amazon has given me strong exposure to fraud detection, abuse pattern analysis, risk investigation, and stakeholder communication. I’m comfortable working with ambiguity, analyzing large datasets, and making evidence-based decisions in high-pressure situations. Beyond skills, I genuinely care about user safety and platform integrity, which makes this role meaningful to me beyond just career growth."
+            },
+            {
+                q: "Q18. Describe a time you disagreed with manager",
+                a: "There was a situation where my manager initially prioritized speed of execution for a workflow issue, while I felt certain cases required deeper review because of risk exposure. Instead of disagreeing emotionally, I gathered supporting data and explained the possible downstream impact of prioritizing speed alone. After discussing the evidence, we aligned on a more balanced approach that protected quality while maintaining efficiency. That experience taught me that disagreement can be productive when handled respectfully and with data."
+            },
+            {
+                q: "Q19. Tell me about a time you improved a process",
+                a: "I worked on an initiative where repeated manual analysis was slowing decision-making. I identified that the team was spending too much time generating recurring reports manually. To improve efficiency, I built automated SQL pipelines and dashboards to track key metrics and trend changes. This reduced manual effort, improved reporting speed, and gave stakeholders better visibility into important signals. The improvement allowed the team to focus more on high-value analysis instead of repetitive reporting."
+            },
+            {
+                q: "Q20. Do you have questions for us?",
+                a: "Yes, I do have a few questions. First, what qualities differentiate candidates who perform exceptionally well in this role? Second, what are some of the biggest Trust & Safety challenges this team is currently focused on? And finally, if I move forward to the next round, what skills would you recommend I focus on most during preparation?"
+            },
+            {
+                q: "Q21. What would you do if policy is unclear / gray area?",
+                a: "When policy is unclear, my first step is to understand the intent behind the policy rather than relying only on literal wording. I gather all relevant context, review available evidence, and evaluate possible user impact and risk. If the case still remains ambiguous, I document my reasoning and seek alignment from policy experts or relevant stakeholders. My goal is to make the most fair and consistent decision possible while minimizing risk to users and the platform."
+            },
+            {
+                q: "Q22. What if user safety conflicts with business goals?",
+                a: "If user safety and business goals conflict, I believe user safety should be prioritized, especially when there is risk of harm, abuse, or loss of trust. My reasoning is that short-term business gains are not sustainable if users lose confidence in the platform. That said, I would still try to explore solutions that protect users while minimizing business impact. The ideal solution is balancing both, but safety should never be compromised."
+            },
+            {
+                q: "Q23. Tell me about a decision you made with incomplete data",
+                a: "There was a situation where we observed unusual behavior patterns, but the available data was incomplete and didn’t clearly point to a single root cause. Instead of waiting for perfect information, I worked with the strongest available signals, identified likely scenarios, and prioritized based on risk. I clearly documented assumptions and communicated uncertainty to stakeholders. As more data became available, we refined our understanding and adjusted actions accordingly. That experience taught me that good decisions often require balancing uncertainty with timely action."
+            },
+            {
+                q: "Q24. How do you ensure fairness in decisions?",
+                a: "Fairness starts with consistency. I try to ensure similar cases are evaluated using the same standards, regardless of user profile, region, or scale. I also actively check my own assumptions to avoid bias and rely on evidence rather than personal opinion. In Trust & Safety, fairness is especially important because inconsistent decisions can reduce user trust and create long-term issues."
+            },
+            {
+                q: "Q25. What would you do if senior stakeholder disagrees with your analysis?",
+                a: "If a senior stakeholder disagreed with my analysis, I would first try to understand their reasoning rather than defend my position immediately. I would revisit assumptions, validate the data, and check whether I missed any important context. If I still believed my analysis was correct, I would respectfully explain my reasoning with supporting evidence. I believe strong discussions around data often improve decision quality, even when there is disagreement."
+            },
+            {
+                q: "Q26. How do you prioritize multiple urgent issues?",
+                a: "When multiple urgent issues happen at once, I prioritize based on impact, risk, and urgency. I usually ask three questions: Which issue affects the most users? Which issue carries the highest safety risk? Which issue becomes worse if delayed? That framework helps me focus on the highest-priority issue first while ensuring nothing critical is missed."
+            },
+            {
+                q: "Q27. Tell me about a time you used data to change a decision",
+                a: "In one case, the initial assumption was that a spike in suspicious activity was caused by seasonal behavior. After analyzing historical patterns, anomaly signals, and segmentation data, I found evidence suggesting the increase was actually caused by coordinated abuse rather than normal variation. I presented the findings to stakeholders, which changed the direction of investigation and led to stronger mitigation measures. That experience reinforced how data can challenge assumptions and improve decision quality."
+            },
+            {
+                q: "Q28. How do you deal with repetitive work?",
+                a: "I handle repetitive work by staying focused on quality while also looking for opportunities to improve efficiency. If I notice repeated manual tasks, I naturally start thinking about automation, better workflows, or process improvements. I don’t like doing repetitive work inefficiently if there’s a better way to solve it."
+            },
+            {
+                q: "Q29. Tell me about a time you had to escalate something",
+                a: "I had a case where initial investigation revealed signals suggesting potentially high-risk coordinated behavior. Because the potential impact was significant, I knew the issue required broader visibility. I documented the evidence, summarized the risk clearly, and escalated to the appropriate stakeholders with actionable recommendations. The escalation enabled faster cross-functional response and prevented the issue from growing further. That experience taught me that timely escalation is critical when risk exceeds individual scope."
+            },
+            {
+                q: "Q30. Why this role specifically?",
+                a: "This role stands out to me because it combines three things I genuinely enjoy: analytical problem-solving, investigation, and user protection. I’m particularly interested in identifying hidden abuse patterns, understanding complex behavioral signals, and using data to improve platform safety at scale. This role feels like a strong match between my existing experience and the type of problems I want to solve long term."
+            },
+            {
+                q: "Q31. Tell me about your biggest professional failure",
+                a: "One of my biggest professional learnings came from a project where I initially focused too heavily on model accuracy while underestimating operational usability. Technically, the solution was strong, but I realized later that some stakeholders needed simpler and more interpretable outputs to act quickly. Because of that, adoption was slower than expected. That experience taught me an important lesson: success is not just about building something accurate—it also has to be practical and usable for the people relying on it. Since then, I pay much more attention to stakeholder needs and explainability while designing solutions."
+            },
+            {
+                q: "Q32. What if you make a wrong decision affecting users?",
+                a: "If I realized I made a wrong decision that impacted users, my first step would be to acknowledge it quickly and assess the severity of impact. I would immediately communicate with relevant stakeholders, investigate the root cause, and work on corrective actions. After resolving the issue, I would focus on preventing recurrence by improving process, detection logic, or decision criteria. I believe mistakes matter less than how quickly and responsibly you respond to them."
+            },
+            {
+                q: "Q33. False Positive vs False Negative — which is worse?",
+                a: "It depends on the risk category, because both have real costs. A false positive can hurt legitimate users and reduce trust in the platform. A false negative can allow harmful content or abuse to remain undetected. For high-harm categories such as scams, child safety, or coordinated abuse, false negatives are often more dangerous. My approach is to evaluate the harm profile and optimize the balance accordingly rather than assuming one is always worse."
+            },
+            {
+                q: "Q34. How do you reduce false positives?",
+                a: "Reducing false positives usually requires improving signal quality rather than simply lowering thresholds. I would start by analyzing wrongly flagged cases to identify common patterns. Then I’d look for missing contextual signals or weak features causing misclassification. From there, I would refine rules, thresholds, or model features to improve precision without significantly hurting recall."
+            },
+            {
+                q: "Q35. What if bad actors keep changing behavior to evade detection?",
+                a: "I assume abuse patterns will continuously evolve, so detection systems must evolve as well. I focus on identifying deeper behavioral patterns rather than relying only on static signatures. Even if attackers change surface behavior, intent-related signals such as coordination, timing patterns, and repeated suspicious behavior often remain detectable. I also believe continuous feedback loops between investigation and detection systems are essential to stay ahead of evolving abuse."
+            },
+            {
+                q: "Q36. How do you measure success in Trust & Safety?",
+                a: "I think success in Trust & Safety should be measured through both safety outcomes and operational efficiency. Examples include reduction in harmful content prevalence, improved detection rates, lower false positives, faster detection time, and better escalation quality. But beyond metrics, success also means maintaining user trust and ensuring fair, consistent enforcement."
+            },
+            {
+                q: "Q37. What if your analysis contradicts majority opinion?",
+                a: "If my analysis contradicts majority opinion, I wouldn’t assume I’m automatically right or wrong. First, I would revalidate my assumptions and data. If the evidence still supports my conclusion, I would respectfully present my reasoning and explain the supporting data clearly. I believe healthy disagreement improves decision-making when discussions stay objective and evidence-driven."
+            },
+            {
+                q: "Q38. How do you handle repetitive abuse investigations without losing quality?",
+                a: "I maintain quality by staying disciplined with process and avoiding assumptions. Even if cases look repetitive, I remind myself that each decision can impact real users. At the same time, I actively look for patterns and automation opportunities to reduce repetitive manual effort. That balance helps maintain both consistency and efficiency."
+            },
+            {
+                q: "Q39. Why should we NOT hire you?",
+                a: "I think the only reason not to hire me would be if the role required someone who prefers highly structured, repetitive work with little ambiguity. I tend to perform best in environments where I can analyze complex problems, investigate deeply, and contribute to improving systems. That said, from everything I understand about this role, those are actually areas where I believe I can add strong value."
+            },
+            {
+                q: "Q40. Why are you the right fit for Google Trust & Safety?",
+                a: "I believe I’m a strong fit because this role sits at the intersection of my strongest skills and genuine interests. My experience at Amazon has given me strong exposure to fraud detection, abuse investigation, anomaly analysis, and data-driven decision-making. I’m comfortable operating in ambiguous environments, working with large datasets, and making high-quality decisions under pressure. More importantly, I genuinely care about user safety and platform trust. That combination of analytical capability, investigative mindset, and mission alignment is why I believe I can contribute meaningfully to Google Trust & Safety."
+            },
+            {
+                q: "Q41. Tell me about a time you disagreed with a policy",
+                a: "There was a situation where I felt a policy decision was creating friction for certain legitimate cases and increasing manual review effort. Instead of assuming the policy was wrong, I tried to understand the intent behind it and gathered data around where the friction was happening. I analyzed impacted cases, identified patterns, and shared observations with stakeholders. This led to a constructive discussion around refining implementation without compromising policy objectives. That experience taught me that when policies feel imperfect, the right approach is to use evidence and feedback to improve them rather than simply disagreeing."
+            },
+            {
+                q: "Q42. What if policy harms good users?",
+                a: "If a policy is unintentionally harming legitimate users, I think it’s important to recognize both sides of the problem. Policies exist to reduce harm, but over-enforcement can also damage trust. My approach would be to quantify the impact, identify why false positives are happening, and evaluate possible improvements to enforcement logic. The goal should be maintaining safety while minimizing unnecessary friction for good users."
+            },
+            {
+                q: "Q43. How do you handle bias in decision-making?",
+                a: "I try to minimize bias by relying on evidence, structured evaluation, and consistent standards. I also actively challenge my own assumptions, especially in sensitive or subjective cases. When possible, I prefer using objective signals, historical comparisons, and peer calibration to ensure fairness. I believe bias can never be completely eliminated, but awareness and process help reduce it significantly."
+            },
+            {
+                q: "Q44. Tell me about a time you said NO to a stakeholder",
+                a: "There was a case where a stakeholder wanted faster closure on a workflow, but based on my analysis, I felt that moving too quickly could increase risk. Instead of simply saying no, I explained the underlying concerns using data and highlighted possible downstream consequences. I also proposed an alternative approach that balanced speed and risk. The stakeholder appreciated the reasoning, and we aligned on a safer path. That experience taught me that saying no is easier when you provide strong reasoning and alternatives."
+            },
+            {
+                q: "Q45. What does user trust mean to you?",
+                a: "To me, user trust means users feel safe, treated fairly, and confident that the platform acts responsibly. Trust is built when decisions are consistent, transparent, and focused on protecting users from harm. In Trust & Safety, every decision either strengthens or weakens that trust. That’s why I see user trust not as an abstract concept, but as something directly influenced by daily operational decisions."
+            },
+            {
+                q: "Q46. How do you build trust with teammates?",
+                a: "I build trust through consistency, reliability, and transparent communication. I try to be someone teammates can depend on—whether that means delivering on commitments, communicating risks early, or supporting them during difficult situations. I’ve found trust grows naturally when people know your actions consistently match your words."
+            },
+            {
+                q: "Q47. Tell me about a time you were wrong",
+                a: "I once formed an early hypothesis about the root cause of a suspicious trend and initially focused analysis in that direction. As more evidence came in, I realized my original assumption was incomplete. Instead of defending the initial hypothesis, I reassessed the data and adjusted the investigation path. That led us to the actual root cause. This reinforced an important lesson for me: being objective matters more than being right."
+            },
+            {
+                q: "Q48. How do you handle emotionally difficult content?",
+                a: "I understand that Trust & Safety roles can involve exposure to sensitive or disturbing content. I handle that by staying focused on the purpose of the work—protecting users and reducing harm. I also believe maintaining emotional awareness, healthy boundaries, and sustainable work habits is important to avoid long-term fatigue. Being able to stay objective while managing emotional impact is critical in this field."
+            },
+            {
+                q: "Q49. What motivates you?",
+                a: "I’m most motivated by solving meaningful problems that create measurable impact. I especially enjoy situations where analytical thinking helps uncover hidden patterns or solve complex issues. What keeps me engaged is knowing that my work contributes to better decisions, improved systems, and safer user experiences."
+            },
+            {
+                q: "Q50. Where do you see yourself in 3–5 years?",
+                a: "Over the next three to five years, I see myself growing into a highly skilled analytical leader in Trust & Safety. I want to deepen my expertise in large-scale abuse detection, machine learning–driven risk analysis, and strategic decision-making. I also want to contribute beyond individual investigations by helping improve systems, frameworks, and overall platform safety at scale."
+            }
+        ];
+
+        const searchInput = document.getElementById('searchInput');
+        const resultsContainer = document.getElementById('results');
+        const micBtn = document.getElementById('micBtn');
+
+        // Speech Recognition API setup
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition;
+        
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.lang = 'en-US'; // Set to English
+            
+            recognition.onstart = () => {
+                micBtn.classList.add('listening');
+                searchInput.placeholder = "Listening...";
+            };
+            
+            recognition.onresult = (event) => {
+                const transcript = event.results[0][0].transcript;
+                searchInput.value = transcript;
+                performSearch(transcript);
+            };
+            
+            recognition.onerror = (event) => {
+                console.error("Speech recognition error", event.error);
+                micBtn.classList.remove('listening');
+                searchInput.placeholder = "Search questions or keywords (e.g. 'grey area')...";
+                alert("Microphone error: " + event.error);
+            };
+            
+            recognition.onend = () => {
+                micBtn.classList.remove('listening');
+                searchInput.placeholder = "Search questions or keywords (e.g. 'grey area')...";
+            };
+            
+            micBtn.addEventListener('click', () => {
+                // Trigger speech recognition without interrupting other apps if possible
+                try {
+                    recognition.start();
+                } catch(e) {
+                    // if it is already started, catch the error
+                    console.error("Already started", e);
+                }
+            });
+        } else {
+            micBtn.style.display = 'none';
+            searchInput.placeholder = "Speech Recognition API not supported. Type to search...";
+        }
+
+        function highlightText(text, query) {
+            if (!query) return text;
+            const regex = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+            return text.replace(regex, '<span class="highlight">$1</span>');
+        }
+
+        // Search logic
+        function performSearch(query) {
+            query = query.toLowerCase().trim();
+            resultsContainer.innerHTML = '';
+            
+            if (!query) {
+                renderAll();
+                return;
+            }
+
+            const filtered = qaData.filter(item => 
+                item.q.toLowerCase().includes(query) || 
+                item.a.toLowerCase().includes(query)
+            );
+
+            if (filtered.length === 0) {
+                resultsContainer.innerHTML = '<p style="text-align:center; color:#666;">No matching questions or answers found.</p>';
+                return;
+            }
+
+            filtered.forEach(item => renderItem(item, query));
+        }
+
+        function renderItem(item, query = '') {
+            const card = document.createElement('div');
+            card.className = 'card';
+            
+            const question = document.createElement('div');
+            question.className = 'question';
+            question.innerHTML = highlightText(item.q, query);
+            
+            const answer = document.createElement('div');
+            answer.className = 'answer';
+            answer.innerHTML = highlightText(item.a, query);
+            
+            card.appendChild(question);
+            card.appendChild(answer);
+            resultsContainer.appendChild(card);
+        }
+
+        function renderAll() {
+            resultsContainer.innerHTML = '';
+            qaData.forEach(item => renderItem(item));
+        }
+
+        searchInput.addEventListener('input', (e) => {
+            performSearch(e.target.value);
+        });
+
+        // Initial render
+        renderAll();
+    </script>
+</body>
+</html>
